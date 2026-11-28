@@ -9,7 +9,7 @@ buildscript {
     ext {
         compose_ui_version = '1.12.0'
         compose_mat_version = '1.7.8'
-        camerax_version = '1.6.2'
+        camerax_version = '1.7.0'
         accomp_version = '0.37.3'
         agp_version = '9.4.1'
         kotlin_version = '2.2.20'

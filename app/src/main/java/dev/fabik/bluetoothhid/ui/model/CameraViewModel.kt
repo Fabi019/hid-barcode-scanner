@@ -14,29 +14,28 @@ import android.provider.DocumentsContract
 import android.util.Log
 import android.util.Size
 import android.widget.Toast
-import androidx.annotation.OptIn
 import androidx.annotation.StringRes
-import androidx.camera.camera2.interop.Camera2Interop
-import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.camera2.interop.camera2Interop
 import androidx.camera.core.CameraControl
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
-import androidx.camera.core.ExperimentalMirrorMode
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.MirrorMode
-import androidx.camera.core.Preview
-import androidx.camera.core.SessionConfig
 import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.SurfaceRequest
 import androidx.camera.core.featuregroup.GroupableFeature.Companion.FPS_60
 import androidx.camera.core.featuregroup.GroupableFeature.Companion.PREVIEW_STABILIZATION
+import androidx.camera.core.imageAnalysis
+import androidx.camera.core.imageCapture
+import androidx.camera.core.preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.core.sessionConfig
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.compose.runtime.getValue
@@ -86,6 +85,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import kotlin.math.max
@@ -135,27 +135,23 @@ class CameraViewModel : ViewModel() {
     var detectorTime = 0L
 
     private val cameraPreviewUseCase =
-        @ExperimentalMirrorMode
-        Preview.Builder()
-            .setResolutionSelector(
-                ResolutionSelector.Builder()
-                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-                    .build()
-            )
-            .setMirrorMode(MirrorMode.MIRROR_MODE_OFF)
-            .build().apply {
-                setSurfaceProvider { newSurfaceRequest ->
-                    _surfaceRequest.update { newSurfaceRequest }
-                    surfaceMeteringPointFactory = SurfaceOrientedMeteringPointFactory(
-                        newSurfaceRequest.resolution.width.toFloat(),
-                        newSurfaceRequest.resolution.height.toFloat(),
-                    )
-                }
+        preview {
+            resolutionSelector = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                .build()
+            mirrorMode = MirrorMode.MIRROR_MODE_OFF
+        }.apply {
+            setSurfaceProvider { newSurfaceRequest ->
+                _surfaceRequest.update { newSurfaceRequest }
+                surfaceMeteringPointFactory = SurfaceOrientedMeteringPointFactory(
+                    newSurfaceRequest.resolution.width.toFloat(),
+                    newSurfaceRequest.resolution.height.toFloat(),
+                )
             }
+        }
 
     private var _initialZoom = 1.0f
 
-    @OptIn(ExperimentalCamera2Interop::class)
     suspend fun bindToCamera(
         appContext: Context,
         lifecycleOwner: LifecycleOwner,
@@ -234,68 +230,67 @@ class CameraViewModel : ViewModel() {
         )
         barcodeAnalyzer = analyzer
 
-        val resolutionSelector = ResolutionSelector.Builder().setResolutionStrategy(
+        val analysisResolutionSelector = ResolutionSelector.Builder().setResolutionStrategy(
             ResolutionStrategy(
                 resolution.size,
                 ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
             )
         ).build()
 
-        val analyzerBuilder = ImageAnalysis.Builder()
-            .setResolutionSelector(resolutionSelector)
-            .setOutputImageRotationEnabled(false)
-            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
-            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-
-        // Apply focus mode settings
-        Camera2Interop.Extender(analyzerBuilder).apply {
-            //setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE)
-            //setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_BARCODE)
-
-            if (fixExposure) {
-                // Sets a fixed exposure compensation and iso for the image
-                setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, 1600)
-                setCaptureRequestOption(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, -8)
-            }
-
-            if (focusMode != FocusMode.AUTO) {
-                setCaptureRequestOption(
-                    CaptureRequest.CONTROL_AF_MODE, when (focusMode) {
-                        FocusMode.MANUAL -> CaptureRequest.CONTROL_AF_MODE_AUTO
-                        FocusMode.MACRO -> CaptureRequest.CONTROL_AF_MODE_MACRO
-                        FocusMode.CONTINUOUS -> CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
-                        FocusMode.EDOF -> CaptureRequest.CONTROL_AF_MODE_EDOF
-                        FocusMode.INFINITY -> CaptureRequest.CONTROL_AF_MODE_OFF
-                        FocusMode.CONTINUOUS_PICTURE -> CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
-                        else -> CaptureRequest.CONTROL_AF_MODE_OFF
-                    }
-                )
-
-                if (focusMode == FocusMode.INFINITY) {
-                    setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, 0.0f)
-                }
-            }
+        val analysis = imageAnalysis {
+            resolutionSelector = analysisResolutionSelector
+            isOutputImageRotationEnabled = false
+            outputImageFormat = ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888
+            backpressureStrategy = ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
         }
 
-        val analysis = analyzerBuilder.build()
         val executor = Executors.newSingleThreadExecutor()
         analysis.setAnalyzer(executor, analyzer)
 
-        imageCapture = ImageCapture.Builder()
-            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-            .build()
+        imageCapture = imageCapture {
+            captureMode = ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+        }
+
+        val cameraSessionConfig = sessionConfig(
+            listOf(cameraPreviewUseCase, analysis, imageCapture!!)
+        ) {
+            preferredFeatureGroup = buildList {
+                if (perfMode) add(FPS_60)
+                if (stabilization) add(PREVIEW_STABILIZATION)
+            }
+            camera2Interop {
+                if (fixExposure) {
+                    // Sets a fixed exposure compensation and iso for the image
+                    setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, 1600)
+                    setCaptureRequestOption(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, -8)
+                }
+
+                if (focusMode != FocusMode.AUTO) {
+                    setCaptureRequestOption(
+                        CaptureRequest.CONTROL_AF_MODE,
+                        when (focusMode) {
+                            FocusMode.MANUAL -> CaptureRequest.CONTROL_AF_MODE_AUTO
+                            FocusMode.MACRO -> CaptureRequest.CONTROL_AF_MODE_MACRO
+                            FocusMode.CONTINUOUS -> CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+                            FocusMode.EDOF -> CaptureRequest.CONTROL_AF_MODE_EDOF
+                            FocusMode.INFINITY -> CaptureRequest.CONTROL_AF_MODE_OFF
+                            FocusMode.CONTINUOUS_PICTURE -> CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+                            else -> CaptureRequest.CONTROL_AF_MODE_OFF
+                        }
+                    )
+
+                    if (focusMode == FocusMode.INFINITY) {
+                        setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, 0.0f)
+                    }
+                }
+            }
+        }
 
         val camera = processCameraProvider.bindToLifecycle(
             lifecycleOwner,
             if (frontCamera && processCameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA))
                 CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA,
-            SessionConfig(
-                useCases = listOf(cameraPreviewUseCase, analysis, imageCapture!!),
-                preferredFeatureGroup = buildList {
-                    if (perfMode) add(FPS_60)
-                    if (stabilization) add(PREVIEW_STABILIZATION)
-                },
-            )
+            cameraSessionConfig,
         )
 
         cameraControl = camera.cameraControl
@@ -893,13 +888,15 @@ class CameraViewModel : ViewModel() {
 
     suspend fun tapToFocus(tapCoords: Offset) {
         Log.d(TAG, "Focusing at $tapCoords")
-        surfaceMeteringPointFactory?.createPoint(tapCoords.x, tapCoords.y)?.let {
-            val meteringAction = FocusMeteringAction.Builder(it).build()
-            suspendCancellableCoroutine { c ->
-                cameraControl?.startFocusAndMetering(meteringAction)?.addListener({
-                    c.resume(Unit)
-                }, Executors.newSingleThreadExecutor()) ?: c.resume(Unit)
-            }
+        val meteringPoint =
+            surfaceMeteringPointFactory?.createPoint(tapCoords.x, tapCoords.y) ?: return
+        val meteringAction = FocusMeteringAction.Builder(meteringPoint).build()
+        val future = cameraControl?.startFocusAndMetering(meteringAction) ?: return
+
+        suspendCancellableCoroutine { continuation ->
+            future.addListener({
+                if (continuation.isActive) continuation.resume(Unit)
+            }, Executor { it.run() })
         }
     }
 
@@ -916,16 +913,6 @@ class CameraViewModel : ViewModel() {
         val currentZoom = cameraInfo?.zoomState?.value ?: return
         val newLinearZoom = (currentZoom.linearZoom - dragDeltaY / (screenHeight / 2f)).coerceIn(0f, 1f)
         cameraControl?.setLinearZoom(newLinearZoom)
-    }
-
-    fun pinchToZoom(zoom: Float) {
-        val currentZoom = cameraInfo?.zoomState?.value ?: return
-        val currentZoomRatio = currentZoom.zoomRatio
-        val newZoomRatio = (currentZoomRatio * zoom).coerceIn(
-            currentZoom.minZoomRatio,
-            currentZoom.maxZoomRatio
-        )
-        cameraControl?.setZoomRatio(newZoomRatio)
     }
 
     fun resetZoom() {

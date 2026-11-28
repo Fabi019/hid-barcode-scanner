@@ -17,9 +17,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -78,7 +77,6 @@ import dev.fabik.bluetoothhid.utils.getPreferenceState
 import kotlinx.coroutines.launch
 import org.totschnig.ocr.Text
 import zxingcpp.BarcodeReader
-import kotlin.math.abs
 
 @Composable
 fun CameraPreviewContent(
@@ -157,14 +155,17 @@ fun CameraPreviewContent(
         val coordinateTransformer = remember { MutableCoordinateTransformer() }
         val resources = LocalResources.current
 
-        CameraXViewfinder(surfaceRequest = request,
+        CameraXViewfinder(
+            surfaceRequest = request,
             coordinateTransformer = coordinateTransformer,
+            isPinchToZoomEnabled = pinchZoom,
             modifier = Modifier
                 .pointerInput(viewModel, coordinateTransformer) {
                     detectTapGestures(
                         onDoubleTap = if (doubleTap) {
                             { viewModel.resetZoom() }
-                        } else null) { tapCoords ->
+                        } else null
+                    ) { tapCoords ->
                         if (!isFocusing) {
                             scope.launch {
                                 autofocusCoords = tapCoords
@@ -178,48 +179,15 @@ fun CameraPreviewContent(
                     }
                 }
                 .then(
-                    if (pinchZoom || swipeZoom) Modifier.pointerInput(
-                        viewModel,
-                        pinchZoom,
-                        swipeZoom
-                    ) {
+                    if (swipeZoom) Modifier.pointerInput(viewModel) {
                         val screenHeight = resources.displayMetrics.heightPixels
-                        val swipeThreshold = 4f * resources.displayMetrics.density
-                        awaitEachGesture {
-                            var isMultiTouch = false
-
-                            val first = awaitFirstDown(requireUnconsumed = false)
-                            val startY = first.position.y
-                            var prevY = startY
-                            var prevDist = 0f
-
-                            do {
-                                val event = awaitPointerEvent()
-                                val active = event.changes.filter { it.pressed }
-
-                                when {
-                                    active.size >= 2 && pinchZoom -> {
-                                        isMultiTouch = true
-                                        val dist =
-                                            (active[0].position - active[1].position).getDistance()
-                                        if (prevDist > 0f) viewModel.pinchToZoom(dist / prevDist)
-                                        prevDist = dist
-                                        event.changes.forEach { it.consume() }
-                                    }
-
-                                    active.size == 1 && swipeZoom && !isMultiTouch -> {
-                                        val dy = active[0].position.y - prevY
-                                        prevY = active[0].position.y
-                                        if (abs(prevY - startY) > swipeThreshold) {
-                                            viewModel.swipeToZoom(dy, screenHeight)
-                                            event.changes.forEach { it.consume() }
-                                        }
-                                    }
-                                }
-                            } while (event.changes.any { it.pressed })
+                        detectVerticalDragGestures { change, dragAmount ->
+                            viewModel.swipeToZoom(dragAmount, screenHeight)
+                            change.consume()
                         }
                     } else Modifier
-                ))
+                )
+        )
 
         OverlayCanvas(viewModel)
 
