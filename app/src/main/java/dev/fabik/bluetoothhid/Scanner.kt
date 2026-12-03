@@ -55,6 +55,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
@@ -172,7 +173,6 @@ private fun Modifier.iconBackgroundModifier(): Modifier {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ElevatedWarningCard(
     message: String,
@@ -458,10 +458,18 @@ fun Scanner(
 
             // Multi-code picker: visible when multi-code detection is on but auto-send is off
             val multiCodeDetection by context.getPreferenceState(PreferenceStore.MULTI_CODE_DETECTION)
-            val autoSend by context.getPreferenceState(PreferenceStore.AUTO_SEND)
-            if (multiCodeDetection == true && autoSend != true) {
+            if (multiCodeDetection == true) {
+                val autoSend by context.getPreferenceState(PreferenceStore.AUTO_SEND)
                 val detectedBarcodes by cameraVM.detectedBarcodes.collectAsStateWithLifecycle()
-                if (detectedBarcodes.isNotEmpty()) {
+
+                CopyAllBarcodesButton(
+                    barcodes = detectedBarcodes,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 140.dp)
+                )
+
+                if (autoSend != true && detectedBarcodes.isNotEmpty()) {
                     MultiCodePicker(
                         barcodes = detectedBarcodes,
                         modifier = Modifier
@@ -499,6 +507,38 @@ private fun MultiCodePicker(
                     )
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun CopyAllBarcodesButton(
+    barcodes: List<Barcode>,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+
+    val values = remember(barcodes) {
+        barcodes.mapNotNull { it.value }.filter { it.isNotEmpty() }.distinct()
+    }
+
+    AnimatedVisibility(visible = values.size > 1, modifier = modifier) {
+        val copyString = stringResource(R.string.copied_to_clipboard)
+        SmallFloatingActionButton(
+            onClick = {
+                scope.launch {
+                    clipboard.setClipEntry(
+                        ClipEntry(ClipData.newPlainText("", values.joinToString("\n")))
+                    )
+                    Toast.makeText(context, copyString, Toast.LENGTH_SHORT).show()
+                }
+            },
+            containerColor = Color.Black.copy(alpha = 0.6f),
+            contentColor = Color.White
+        ) {
+            Icon(Icons.Default.ContentCopy, "Copy to clipboard")
         }
     }
 }
