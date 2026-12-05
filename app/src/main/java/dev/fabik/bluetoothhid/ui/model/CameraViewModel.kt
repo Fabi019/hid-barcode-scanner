@@ -624,15 +624,17 @@ class CameraViewModel : ViewModel() {
             _scanRegex?.matches(it.value ?: return@filter true) != false
         }
 
-        // Always expose all detected barcodes for visual overlay and picker
-        _detectedBarcodes.update { allBarcodes }
+        val visibleBarcodes =
+            if (multiCodeDetection) allBarcodes else allBarcodes.take(1)
+        _detectedBarcodes.update { visibleBarcodes }
 
         if (_autoSend) {
-            // Auto-send: queue all barcodes in this frame that were not sent recently
+            // Auto-send: queue the visible barcodes that were not sent recently
             val now = System.currentTimeMillis()
             val graceMs =
-                if (_ignoreDuplicates) Long.MAX_VALUE else _clearAfterTime ?: DEFAULT_RESEND_GRACE_MS
-            if (allBarcodes.isEmpty()) {
+                if (multiCodeDetection && _ignoreDuplicates) Long.MAX_VALUE
+                else _clearAfterTime ?: DEFAULT_RESEND_GRACE_MS
+            if (visibleBarcodes.isEmpty()) {
                 recentlySent.expire(now, graceMs)
                 if (lastBarcode != null) {
                     _currentBarcode.update { null }
@@ -642,8 +644,9 @@ class CameraViewModel : ViewModel() {
                 return
             }
 
-            val unseen = recentlySent.markSeen(allBarcodes.mapNotNull { it.value }, now, graceMs)
-            allBarcodes.forEach { barcode ->
+            val unseen =
+                recentlySent.markSeen(visibleBarcodes.mapNotNull { it.value }, now, graceMs)
+            visibleBarcodes.forEach { barcode ->
                 if (barcode.value in unseen) {
                     processAndDispatch(
                         barcode,
@@ -655,13 +658,13 @@ class CameraViewModel : ViewModel() {
         } else if (multiCodeDetection) {
             // Manual multi-code: barcodes are exposed via _detectedBarcodes for the picker UI.
             // No auto-send — user selects from the picker. Clear session when frame is empty.
-            if (allBarcodes.isEmpty()) {
+            if (visibleBarcodes.isEmpty()) {
                 recentlySent.clear()
                 _currentBarcode.update { null }
             }
         } else {
             // Single-code mode: existing behaviour, take first match
-            val barcode = allBarcodes.firstOrNull()
+            val barcode = visibleBarcodes.firstOrNull()
             if (barcode != null) {
                 processAndDispatch(barcode, sourceImage)
             } else {
