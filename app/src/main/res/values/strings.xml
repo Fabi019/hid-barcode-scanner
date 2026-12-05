@@ -228,6 +228,11 @@
     <string name="multi_code_detection_desc">Detect and queue all barcodes visible in the frame at once</string>
     <string name="multi_code_ignore_duplicates">Ignore duplicates during multi-code scan</string>
     <string name="multi_code_ignore_duplicates_desc">Auto-send each code only once until the scanner is closed</string>
+    <string name="dedup_handling">Duplicate handling</string>
+    <string name="dedup_handling_desc">Ignore codes that have already been scanned</string>
+    <string name="dedup_enable">Enable duplicate handling</string>
+    <string name="dedup_strategy">Remember scanned codes</string>
+    <string name="dedup_recent_count">Recent scans to remember</string>
     <string name="add_scan_area">Add area</string>
     <string name="filter">Filter</string>
     <string name="date_range">Date range</string>
@@ -299,6 +304,10 @@
         <item>Tab</item>
         <item>Space</item>
         <item>Custom</item>
+    </string-array>
+    <string-array name="dedup_strategy_values">
+        <item>Recent scans</item>
+        <item>Session</item>
     </string-array>
     <string-array name="keyboard_layout_values">
         <item>English (US)</item>

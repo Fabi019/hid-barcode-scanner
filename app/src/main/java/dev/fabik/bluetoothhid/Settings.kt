@@ -82,6 +82,7 @@ import dev.fabik.bluetoothhid.ui.ButtonPreference
 import dev.fabik.bluetoothhid.ui.CheckBoxPreference
 import dev.fabik.bluetoothhid.ui.ComboBoxEnumPreference
 import dev.fabik.bluetoothhid.ui.CustomKeysDialog
+import dev.fabik.bluetoothhid.ui.DedupOptionsModal
 import dev.fabik.bluetoothhid.ui.ExternalPluginsModal
 import dev.fabik.bluetoothhid.ui.JavaScriptOption
 import dev.fabik.bluetoothhid.ui.ProfileManageDialog
@@ -97,7 +98,6 @@ import dev.fabik.bluetoothhid.utils.LocalDataStore
 import dev.fabik.bluetoothhid.utils.PreferenceStore
 import dev.fabik.bluetoothhid.utils.ProfileManager
 import dev.fabik.bluetoothhid.utils.rememberEnumPreference
-import dev.fabik.bluetoothhid.utils.rememberPreference
 import dev.fabik.bluetoothhid.utils.setPreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -676,14 +676,7 @@ internal fun buildScannerSettings(
     }
 
     add {
-        val multiCode by rememberPreference(PreferenceStore.MULTI_CODE_DETECTION)
-        SwitchPreference(
-            title = strings[R.string.multi_code_ignore_duplicates],
-            desc = strings[R.string.multi_code_ignore_duplicates_desc],
-            icon = Icons.Default.FilterAlt,
-            enabled = multiCode == true,
-            preference = PreferenceStore.MULTI_CODE_IGNORE_DUPLICATES
-        )
+        DedupOptionsModal()
     }
 
     add {

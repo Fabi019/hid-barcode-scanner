@@ -241,7 +241,9 @@ fun CameraPreviewPreferences(viewModel: CameraViewModel) {
         PreferenceStore.SAVE_SCAN_IMAGE_FORMAT,
         PreferenceStore.MULTI_CODE_DETECTION,
         PreferenceStore.AUTO_SEND,
-        PreferenceStore.MULTI_CODE_IGNORE_DUPLICATES,
+        PreferenceStore.DEDUP_ENABLED,
+        PreferenceStore.DEDUP_STRATEGY,
+        PreferenceStore.DEDUP_RECENT_COUNT,
         PreferenceStore.TEMPLATE_TEXT,
         PreferenceStore.DIRECT_APPLY_TEMPLATE
     )
@@ -272,7 +274,9 @@ fun CameraPreviewPreferences(viewModel: CameraViewModel) {
                 PreferenceStore.SAVE_SCAN_IMAGE_FORMAT.extractEnum(it),
                 PreferenceStore.MULTI_CODE_DETECTION.extract(it),
                 PreferenceStore.AUTO_SEND.extract(it),
-                PreferenceStore.MULTI_CODE_IGNORE_DUPLICATES.extract(it),
+                PreferenceStore.DEDUP_ENABLED.extract(it),
+                PreferenceStore.DEDUP_STRATEGY.extractEnum(it),
+                PreferenceStore.DEDUP_RECENT_COUNT.extract(it),
                 if (directApplyTemplate) PreferenceStore.TEMPLATE_TEXT.extract(it) else null
             )
         }

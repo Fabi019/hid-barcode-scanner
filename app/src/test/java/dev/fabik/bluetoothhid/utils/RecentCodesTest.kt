@@ -50,4 +50,22 @@ class RecentCodesTest {
         codes.clear()
         assertEquals(setOf("A"), codes.markSeen(listOf("A"), now = 100, graceMs = 1000))
     }
+
+    @Test
+    fun testCountBasedMemoryKeepsOnlyRecentEntries() {
+        val codes = RecentCodes()
+        assertEquals(setOf("A", "B"), codes.markSeen(listOf("A", "B"), maxEntries = 2))
+        assertEquals(setOf("C"), codes.markSeen(listOf("C"), maxEntries = 2))
+        assertEquals(setOf("A"), codes.markSeen(listOf("A"), maxEntries = 2))
+        assertEquals(setOf("B"), codes.markSeen(listOf("B"), maxEntries = 2))
+    }
+
+    @Test
+    fun testCountBasedMemoryRefreshesSeenEntry() {
+        val codes = RecentCodes()
+        codes.markSeen(listOf("A", "B"), maxEntries = 2)
+        assertEquals(emptySet<String>(), codes.markSeen(listOf("A"), maxEntries = 2))
+        assertEquals(setOf("C"), codes.markSeen(listOf("C"), maxEntries = 2))
+        assertEquals(setOf("B"), codes.markSeen(listOf("B"), maxEntries = 2))
+    }
 }

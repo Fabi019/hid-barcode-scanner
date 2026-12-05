@@ -164,6 +164,13 @@ enum class VolumeKeyAction {
         fun fromIndex(index: Int) = entries.getOrNull(index) ?: SEND_VALUE
     }
 }
+enum class DedupStrategy {
+    RECENT_COUNT, SESSION;
+
+    companion object {
+        fun fromIndex(index: Int) = entries.getOrNull(index) ?: SESSION
+    }
+}
 enum class QosServiceType(val value: Int) {
     BEST_EFFORT(BluetoothHidDeviceAppQosSettings.SERVICE_BEST_EFFORT),
     GUARANTEED(BluetoothHidDeviceAppQosSettings.SERVICE_GUARANTEED);
@@ -277,8 +284,12 @@ open class PreferenceStore {
         val OVERLAY_TYPE = intPreferencesKey("overlay_type").enumDefaultsTo(OverlayType::fromIndex)
         val AUTO_SEND = booleanPreferencesKey("auto_send") defaultsTo false
         val MULTI_CODE_DETECTION = booleanPreferencesKey("multi_code_detection") defaultsTo false
-        val MULTI_CODE_IGNORE_DUPLICATES =
-            booleanPreferencesKey("multi_code_ignore_duplicates") defaultsTo false
+
+        val DEDUP_ENABLED = booleanPreferencesKey("multi_code_ignore_duplicates") defaultsTo false
+        val DEDUP_STRATEGY =
+            intPreferencesKey("dedup_strategy") enumDefaultsTo DedupStrategy::fromIndex
+        val DEDUP_RECENT_COUNT = intPreferencesKey("dedup_recent_count") defaultsTo 5
+
         val PLAY_SOUND = booleanPreferencesKey("play_sound") defaultsTo false
         val VIBRATE = booleanPreferencesKey("vibrate") defaultsTo false
         val AUTO_COPY_TO_CLIPBOARD = booleanPreferencesKey("auto_copy_to_clipboard") defaultsTo false

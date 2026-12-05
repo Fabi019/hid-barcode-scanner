@@ -54,6 +54,7 @@ import androidx.lifecycle.viewModelScope
 import dev.fabik.bluetoothhid.R
 import dev.fabik.bluetoothhid.utils.Binarizer
 import dev.fabik.bluetoothhid.utils.CropMode
+import dev.fabik.bluetoothhid.utils.DedupStrategy
 import dev.fabik.bluetoothhid.utils.FocusMode
 import dev.fabik.bluetoothhid.utils.JsEngineService
 import dev.fabik.bluetoothhid.utils.LatencyTrace
@@ -466,7 +467,9 @@ class CameraViewModel : ViewModel() {
         saveScanImageFormat: ScanImageFormat,
         multiCodeDetection: Boolean,
         autoSend: Boolean,
-        ignoreDuplicates: Boolean,
+        dedupEnabled: Boolean,
+        dedupStrategy: DedupStrategy,
+        dedupRecentCount: Int,
         directApplyTemplate: String?,
     ) {
         _scanDelay = frequency.delayMs
@@ -496,7 +499,15 @@ class CameraViewModel : ViewModel() {
         _clearAfterTime = clearAfterTime
         this.multiCodeDetection = multiCodeDetection
         _autoSend = autoSend
-        _ignoreDuplicates = ignoreDuplicates
+
+        val dedupConfigChanged = _dedupEnabled != dedupEnabled ||
+                _dedupStrategy != dedupStrategy ||
+                _dedupRecentCount != dedupRecentCount.coerceAtLeast(1)
+        if (dedupConfigChanged) recentlySent.clear()
+
+        _dedupEnabled = dedupEnabled
+        _dedupStrategy = dedupStrategy
+        _dedupRecentCount = dedupRecentCount.coerceAtLeast(1)
 
         _directApplyTemplate = directApplyTemplate
 
@@ -505,6 +516,11 @@ class CameraViewModel : ViewModel() {
 
     // Called when the user manually selects a barcode from the multi-code picker.
     fun selectBarcode(barcode: Barcode) {
+        if (_dedupEnabled) {
+            barcode.value?.let {
+                markDedupSeen(listOf(it), System.currentTimeMillis())
+            }
+        }
         processAndDispatch(barcode, sourceImage = null, resetDedup = true)
     }
 
@@ -547,14 +563,24 @@ class CameraViewModel : ViewModel() {
     private val _detectedBarcodes = MutableStateFlow<List<Barcode>>(emptyList())
     val detectedBarcodes: StateFlow<List<Barcode>> = _detectedBarcodes.asStateFlow()
 
-    // Barcodes already auto-sent; one is sent again only after it has been out of view for a while
+    // Barcodes already seen. Also acts as the fallback time-based resend guard when
+    // duplicate handling is disabled.
     private val recentlySent = RecentCodes()
+
+    private var _dedupEnabled = false
+    private var _dedupStrategy = DedupStrategy.SESSION
+    private var _dedupRecentCount = 5
 
     var multiCodeDetection: Boolean = false
     private var _autoSend: Boolean = false
-    private var _ignoreDuplicates: Boolean = false
 
     fun forgetSentCodes() = recentlySent.clear()
+
+    private fun markDedupSeen(values: Collection<String>, now: Long): Set<String> =
+        when (_dedupStrategy) {
+            DedupStrategy.SESSION -> recentlySent.markSeen(values, now, Long.MAX_VALUE)
+            DedupStrategy.RECENT_COUNT -> recentlySent.markSeen(values, _dedupRecentCount)
+        }
 
     data class Barcode(
         var value: String?,
@@ -629,13 +655,11 @@ class CameraViewModel : ViewModel() {
         _detectedBarcodes.update { visibleBarcodes }
 
         if (_autoSend) {
-            // Auto-send: queue the visible barcodes that were not sent recently
             val now = System.currentTimeMillis()
-            val graceMs =
-                if (multiCodeDetection && _ignoreDuplicates) Long.MAX_VALUE
-                else _clearAfterTime ?: DEFAULT_RESEND_GRACE_MS
             if (visibleBarcodes.isEmpty()) {
-                recentlySent.expire(now, graceMs)
+                if (!_dedupEnabled) {
+                    recentlySent.expire(now, _clearAfterTime ?: DEFAULT_RESEND_GRACE_MS)
+                }
                 if (lastBarcode != null) {
                     _currentBarcode.update { null }
                     onBarcodeDetected(null, BarcodeReader.Format.NONE, null, emptyList())
@@ -644,15 +668,19 @@ class CameraViewModel : ViewModel() {
                 return
             }
 
+            val keys = visibleBarcodes.mapNotNull { barcode -> barcode.value }
             val unseen =
-                recentlySent.markSeen(visibleBarcodes.mapNotNull { it.value }, now, graceMs)
+                if (_dedupEnabled) markDedupSeen(keys, now)
+                else recentlySent.markSeen(
+                    keys,
+                    now,
+                    _clearAfterTime ?: DEFAULT_RESEND_GRACE_MS
+                )
+
             visibleBarcodes.forEach { barcode ->
-                if (barcode.value in unseen) {
-                    processAndDispatch(
-                        barcode,
-                        sourceImage,
-                        resetDedup = true
-                    )
+                val value = barcode.value ?: return@forEach
+                if (value in unseen) {
+                    processAndDispatch(barcode, sourceImage, resetDedup = true)
                 }
             }
         } else if (multiCodeDetection) {
@@ -663,10 +691,16 @@ class CameraViewModel : ViewModel() {
                 _currentBarcode.update { null }
             }
         } else {
-            // Single-code mode: existing behaviour, take first match
+            // Single-code mode: take the first match.
             val barcode = visibleBarcodes.firstOrNull()
             if (barcode != null) {
-                processAndDispatch(barcode, sourceImage)
+                val value = barcode.value
+                if (!_dedupEnabled || value == null) {
+                    processAndDispatch(barcode, sourceImage)
+                } else {
+                    val unseen = markDedupSeen(listOf(value), System.currentTimeMillis())
+                    if (value in unseen) processAndDispatch(barcode, sourceImage)
+                }
             } else {
                 _currentBarcode.update { null }
             }
