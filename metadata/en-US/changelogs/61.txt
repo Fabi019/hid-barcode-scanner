@@ -1,0 +1,4 @@
+- Spanish translation
+- Improved duplicate handling
+- Support for external data input
+- Bug fixes
