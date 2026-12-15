@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -396,22 +397,22 @@ suspend fun <T> Context.setPreference(pref: PreferenceStore.Preference<T>, value
     }
 }
 
-fun <T> Context.getPreference(pref: PreferenceStore.Preference<T>): Flow<T> = dataStore.data
-    .catch { e ->
-        Log.e("PreferenceStore", "Error reading preference", e)
-        emit(preferencesOf(pref.key to pref.defaultValue))
-    }
-    .map {
-        it[pref.key] ?: pref.defaultValue
-    }
-    .flowOn(Dispatchers.IO)
-
-fun Context.getPreferences(vararg prefs: PreferenceStore.Preference<*>): Flow<Map<PreferenceStore.Preference<*>, *>> {
-    return dataStore.data
-        .catch { e ->
-            Log.e("PreferenceStore", "Error reading preferences", e)
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+internal fun Flow<DataStore<Preferences>>.observePreferences(): Flow<Preferences> =
+    flatMapLatest { store ->
+        store.data.catch { error ->
+            Log.e("PreferenceStore", "Error reading preferences", error)
             emit(emptyPreferences())
         }
+    }
+
+fun <T> Context.getPreference(pref: PreferenceStore.Preference<T>): Flow<T> =
+    ProfileManager.activeStoreFlow(this).observePreferences()
+        .map { it[pref.key] ?: pref.defaultValue }
+        .flowOn(Dispatchers.IO)
+
+fun Context.getPreferences(vararg prefs: PreferenceStore.Preference<*>): Flow<Map<PreferenceStore.Preference<*>, *>> {
+    return ProfileManager.activeStoreFlow(this).observePreferences()
         .map { preferences ->
             prefs.associateWith { pref ->
                 preferences[pref.key] ?: pref.defaultValue
