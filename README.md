@@ -130,6 +130,21 @@ Can be caused by very dense codes and/or not optimal lightning conditions.
   - Reduce "Minimum scan-lines"
   - Try out different binarizers
 
+### The phone reads the code but the computer types something else
+
+1. Start with **Skip** to scan without a connection. Display these
+   [Code 128 and QR samples](https://priceinfowallet.blogspot.com/p/svitrkodu-skenera-tests-code-128-un-qr.html#pi-lv-kods)
+   on a second screen or print them.
+   Cover one at a time. Both encode the same text, `PI-123`. If only one
+   scans, check **Code types** before changing Bluetooth settings.
+2. Connect to the computer and focus a blank text document. Send `PI-123`
+   using **Manual input**, then scan each sample into the same document.
+3. If the hyphen changes in all three lines, check **Keyboard layout** against
+   the active layout on the computer. For example, the US and German
+   layouts use different keys for `-`. Check any custom template too, as it
+   can affect manual input. If only scans differ, check your scan filters
+   and JavaScript settings.
+
 ### Stuck key/Lost keys after transmission
 
 Can happen due to connection instabilities.
