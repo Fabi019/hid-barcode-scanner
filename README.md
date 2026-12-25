@@ -130,6 +130,11 @@ Can be caused by very dense codes and/or not optimal lightning conditions.
   - Reduce "Minimum scan-lines"
   - Try out different binarizers
 
+### The PC types the wrong characters
+
+Make sure **Keyboard layout** in the app matches the active keyboard layout on the PC.
+To test without scanning, use **Manual input** to send `PI-123` to a text editor on the PC.
+
 ### Stuck key/Lost keys after transmission
 
 Can happen due to connection instabilities.
